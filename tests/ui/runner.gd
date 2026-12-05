@@ -93,7 +93,7 @@ class ToggleStub extends "res://stub_loader.gd":
 	var confirms: Array = []
 	var install := {}
 
-	func _confirm_disable_content_mod(mod_name: String, _count: int = 1) -> bool:
+	func _confirm_disable_content_mod(mod_name: String, _count: int = 1, _owned := {}) -> bool:
 		confirms.append(mod_name)
 		return answer
 

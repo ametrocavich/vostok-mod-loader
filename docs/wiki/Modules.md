@@ -23,6 +23,7 @@ files and [Architecture](Architecture) walks the boot.
 | [pass_state.gd](https://github.com/ametrocavich/vostok-mod-loader/blob/development/src/pass_state.gd) | What Pass 1 hands the restarted process: `override.cfg`, pass state, the state hash, extracted early autoloads. |
 | [crash_recovery.gd](https://github.com/ametrocavich/vostok-mod-loader/blob/development/src/crash_recovery.gd) | The crash streak and its breaker, the heartbeat, safe mode and the launcher's crash notice. |
 | [cache_cleanup.gd](https://github.com/ametrocavich/vostok-mod-loader/blob/development/src/cache_cleanup.gd) | Launch-time housekeeping: interrupted downloads, orphaned cache zips, retired `user://` state. |
+| [save_cleanup.gd](https://github.com/ametrocavich/vostok-mod-loader/blob/development/src/save_cleanup.gd) | Finds items of missing mods in the vanilla save files and strips them on request. |
 
 ## Mod hosts
 
