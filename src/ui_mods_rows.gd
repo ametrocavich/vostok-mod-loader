@@ -63,7 +63,8 @@ func _build_row(list: VBoxContainer, entry: Dictionary, tabs: TabContainer, refr
 	check.toggled.connect(func(on: bool):
 		# Disabling a mod that registers game content can stop an existing save from loading.
 		if not on and entry["has_registry"]:
-			var ok: bool = await _confirm_disable_content_mod(entry["mod_name"])
+			var owned := _items_in_saves(_entry_paths(entry))
+			var ok: bool = await _confirm_disable_content_mod(entry["mod_name"], 1, owned)
 			if not ok:
 				# A rebuild while the dialog was open may have freed this checkbox.
 				if is_instance_valid(check):

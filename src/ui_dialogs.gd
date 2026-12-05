@@ -160,7 +160,8 @@ func _await_dialog_choice(d: ConfirmationDialog) -> bool:
 	d.queue_free()
 	return answer.has(true)
 
-func _confirm_disable_content_mod(mod_name: String, count: int = 1) -> bool:
+# `owned`: the items of this mod that saves hold (_items_in_saves); the dialog then offers to clean them.
+func _confirm_disable_content_mod(mod_name: String, count: int = 1, owned := {}) -> bool:
 	var d := ConfirmationDialog.new()
 	d.title = "Disable content mod?" if count <= 1 else "Disable content mods?"
 	d.ok_button_text = "Disable anyway"
@@ -170,6 +171,17 @@ func _confirm_disable_content_mod(mod_name: String, count: int = 1) -> bool:
 		d.dialog_text = "%d of these mods (including \"%s\") add game content (items, recipes, and similar). Saves that use their content may not load while the mods are disabled. Your saves are not deleted -- re-enable the mods to get them back.\n\nDisable anyway?" % [count, mod_name]
 	else:
 		d.dialog_text = "\"%s\" adds game content (items, recipes, and similar). A save that uses this content may not load while the mod is disabled. Your save is not deleted -- re-enable the mod to get it back.\n\nDisable anyway?" % mod_name
+	if not owned.is_empty():
+		d.dialog_text += "\n\nYour saves hold its items now: Clean saves removes them, which cannot be undone."
+		var clean_btn := d.add_button("Clean saves", false, "clean")
+		# Two exclusive dialogs cannot be open together: this one hides while the confirm shows.
+		d.custom_action.connect(func(_action: StringName):
+			d.hide()
+			if await _confirm_clean_saves(owned):
+				_clean_saves(owned)
+				clean_btn.disabled = true
+			d.popup_centered()
+		)
 	_attach_ui_dialog(d)
 	style_dialog_danger_button(d.get_ok_button())
 	return await _await_dialog_choice(d)

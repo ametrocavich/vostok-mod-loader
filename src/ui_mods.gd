@@ -49,6 +49,7 @@ func build_mods_tab(tabs: TabContainer) -> Control:
 	var refresh_order := _build_order_panel(split)
 	_build_updates(list, tabs)
 	_build_missing(list, tabs)
+	_build_save_orphans(list, tabs)
 
 	var header_row := HBoxContainer.new()
 	list.add_child(header_row)
@@ -75,7 +76,10 @@ func build_mods_tab(tabs: TabContainer) -> Control:
 	var persisted_sources := _get_persisted_mod_sources()
 	var profile_editable := active_modpack == ""
 	var rendered_any := false
-	for entry in _ui_mod_entries:
+	# Dev folders first; only the display order, the load order is unchanged.
+	var shown := _ui_mod_entries.filter(func(e): return e["ext"] == "folder")
+	shown.append_array(_ui_mod_entries.filter(func(e): return e["ext"] != "folder"))
+	for entry in shown:
 		if _mods_entry_visible(entry):
 			rendered_any = true
 			_build_row(list, entry, tabs, refresh_order, persisted_sources, dep_names_by_id, profile_editable)
@@ -554,6 +558,7 @@ func _build_missing(list: VBoxContainer, tabs: TabContainer) -> void:
 				"Remove",
 				func():
 					_remove_missing_entries_from_profile(_missing_mods_in_active_profile())
+					await _offer_clean_saves()
 					_rebuild_mods_tab(tabs)
 		)
 	)
@@ -563,6 +568,31 @@ func _build_missing(list: VBoxContainer, tabs: TabContainer) -> void:
 	for fn: String in missing_files:
 		_missing_row(list, fn, missing_sources, tabs)
 		list.add_child(HSeparator.new())
+
+
+func _build_save_orphans(list: VBoxContainer, tabs: TabContainer) -> void:
+	var scan := _missing_items_in_saves()
+	if scan.is_empty():
+		return
+	var names := ", ".join(_mod_names(scan))
+	var hdr_row := HBoxContainer.new()
+	list.add_child(hdr_row)
+	var hdr := _make_head_label("Saves hold items from missing mods", COL_ERR)
+	hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_row.add_child(hdr)
+	var clean_btn := Button.new()
+	clean_btn.text = "Clean saves"
+	hdr_row.add_child(clean_btn)
+	_wire_hint(clean_btn, "Remove these items from your saves. Each file is copied first.")
+	clean_btn.pressed.connect(func():
+		if await _confirm_clean_saves(scan):
+			_show_info_toast("Cleaned %d save file(s)." % _clean_saves(scan))
+		_rebuild_mods_tab(tabs)
+	)
+	var lbl := _make_sub_label("%d save file(s): %s" % [scan.size(), names], COL_ERR)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_child(lbl)
+	list.add_child(HSeparator.new())
 
 
 func _missing_row(list: VBoxContainer, fn: String, missing_sources: Dictionary, tabs: TabContainer) -> void:
@@ -605,6 +635,7 @@ func _missing_row(list: VBoxContainer, fn: String, missing_sources: Dictionary, 
 	_wire_hint(remove_btn, "Remove this mod from the active profile.")
 	remove_btn.pressed.connect(func():
 		_remove_missing_entries_from_profile([fn])
+		await _offer_clean_saves()
 		_rebuild_mods_tab(tabs)
 	)
 

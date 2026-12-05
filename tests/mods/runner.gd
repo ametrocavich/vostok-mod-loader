@@ -23,7 +23,7 @@ class ManifestStub extends "res://stub_loader.gd":
 		return super(id, ttl_ms)
 
 func _init() -> void:
-	super("mods", "T13..T101")
+	super("mods", "T13..T103")
 	# T101 waits on a loopback HTTP transfer.
 	max_frames = 600
 
@@ -55,6 +55,8 @@ func _tests(ml: Object) -> void:
 		["T97", _t97_tied_overrides_apply_in_load_order], ["T98", _t98_claims_are_kept_per_archive],
 		["T99", _t99_a_pck_sharing_a_loaded_id_mounts], ["T100", _t100_a_hashless_pack_counts_as_changed],
 		["T101", _t101_download_checks_the_listed_checksum],
+		["T102", _t102_save_cleanup_strips_missing_mod_items],
+		["T103", _t103_scan_flags_items_of_disabled_mods],
 	]:
 		begin(t[0])
 		await t[1].call(ml)
@@ -1367,3 +1369,73 @@ func _t101_download_checks_the_listed_checksum(ml: Object) -> void:
 		_assert(bool(r["ok"]) == c[1] and (c[1] or str(r["error"]).contains("checksum")),
 				"sha %s gives ok=%s: %s" % [str(c[0]).left(8), c[1], str(r)])
 	H.remove_user_file("user://t101.download")
+
+
+const _T102_SAVE := """[gd_resource type="Resource" script_class="CharacterSave" format=3]
+
+[ext_resource type="Script" path="res://Scripts/SlotData.gd" id="1"]
+[ext_resource type="Script" path="res://Scripts/ItemData.gd" id="3"]
+[ext_resource type="Resource" path="res://mods/Gone/a.tres" id="8"]
+[ext_resource type="Resource" uid="uid://x" path="res://mods/Kept/b.tres" id="9"]
+
+[sub_resource type="Resource" id="Resource_a"]
+script = ExtResource("1")
+itemData = ExtResource("8")
+nested = Array[ExtResource("3")]([])
+
+[sub_resource type="Resource" id="Resource_b"]
+script = ExtResource("1")
+itemData = ExtResource("9")
+nested = Array[ExtResource("3")]([ExtResource("8"), ExtResource("9")])
+
+[resource]
+inventory = Array[ExtResource("1")]([SubResource("Resource_a"), SubResource("Resource_b")])
+equipment = Array[ExtResource("1")]([SubResource("Resource_a")])
+"""
+
+func _t102_save_cleanup_strips_missing_mod_items(ml: Object) -> void:
+	var gone := ["res://mods/Gone/a.tres"]
+	var clean: String = ml._strip_gone_items(_T102_SAVE, gone)
+	for bad in ["Gone", "Resource_a", 'ExtResource("8")']:
+		_assert(not clean.contains(bad), "T102: no %s left" % bad)
+	for kept in ['ExtResource("9")', 'id="Resource_b"', "inventory = Array[ExtResource(\"1\")]([SubResource(\"Resource_b\")])",
+			'nested = Array[ExtResource("3")]([ExtResource("9")])', "equipment = Array[ExtResource(\"1\")]([])"]:
+		_assert(clean.contains(kept), "T102: kept " + kept)
+	_assert(ml._strip_gone_items(_T102_SAVE.replace("equipment = Array[ExtResource(\"1\")]([SubResource(\"Resource_a\")])",
+			'equipment = ExtResource("8")'), gone) == "", "T102: an unknown reference is refused")
+	_assert(ml._save_item_paths(_T102_SAVE).has("res://mods/Kept/b.tres"), "T102: a uid does not hide the path")
+	var save := "user://t102_Character.tres"
+	var f := FileAccess.open(save, FileAccess.WRITE)
+	f.store_string(_T102_SAVE)
+	f.close()
+	_assert(ml._clean_saves({save: gone}) == 1, "T102: the file is cleaned")
+	_assert(FileAccess.get_file_as_string(save) == clean, "T102: the file holds the stripped text")
+	var names := Array(DirAccess.get_files_at("user://")).filter(func(n: String) -> bool: return n.begins_with("t102_Character.tres.pre_clean_"))
+	_assert(names.size() == 1 and FileAccess.get_file_as_string("user://" + names[0]) == _T102_SAVE, "T102: the original is kept")
+	for n in names:
+		H.remove_user_file("user://" + n)
+	H.remove_user_file(save)
+
+
+func _t103_scan_flags_items_of_disabled_mods(ml: Object) -> void:
+	var dir := ProjectSettings.globalize_path("user://t103_mod")
+	DirAccess.make_dir_recursive_absolute(dir + "/mods/On")
+	for f in ["on_a.tres", "gone_b.tres"]:
+		FileAccess.open(dir + "/mods/On/" + f, FileAccess.WRITE).store_string("x")
+	ml._game_files = {"res://Items/Vanilla.tres": true}
+	ml._ui_mod_entries.assign([{"ext": "folder", "full_path": dir, "enabled": true}])
+	var save := "user://t103_Character.tres"
+	var text := "[gd_resource type=\"Resource\" script_class=\"CharacterSave\" format=3]\n"
+	for p in ["res://Items/Vanilla.tres", "res://mods/On/on_a.tres", "res://mods/Off/other.tres"]:
+		text += '[ext_resource type="Resource" path="%s" id="%s"]\n' % [p, p.get_file()]
+	FileAccess.open(save, FileAccess.WRITE).store_string(text)
+	_assert(ml._missing_items_in_saves().get(save) == ["res://mods/Off/other.tres"], "T103: only the disabled mod's item is missing")
+	ml._ui_mod_entries.clear()
+	_assert(ml._missing_items_in_saves().get(save).size() == 2, "T103: with no enabled mod both mod items are missing")
+	_assert(ml._items_in_saves({"res://mods/On/on_a.tres": true}).get(save) == ["res://mods/On/on_a.tres"], "T103: one mod's items")
+	H.remove_user_file(save)
+	DirAccess.remove_absolute(dir + "/mods/On/on_a.tres")
+	DirAccess.remove_absolute(dir + "/mods/On/gone_b.tres")
+	DirAccess.remove_absolute(dir + "/mods/On")
+	DirAccess.remove_absolute(dir + "/mods")
+	DirAccess.remove_absolute(dir)

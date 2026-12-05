@@ -21,6 +21,7 @@ FILES=(
     "$SRC/pass_state.gd"
     "$SRC/crash_recovery.gd"
     "$SRC/cache_cleanup.gd"
+    "$SRC/save_cleanup.gd"
     # Mod-host seam: types, transport, dispatch, then one file per host
     "$SRC/host_types.gd"
     "$SRC/host_http.gd"
